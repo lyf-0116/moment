@@ -11,6 +11,7 @@ import { getLocale } from '../locale/locales';
 import { hooks } from '../utils/hooks';
 import checkOverflow from './check-overflow';
 import { isValid } from './valid';
+import { normalizeParsingFlags } from './parsing-flags';
 
 import { configFromStringAndArray } from './from-string-and-array';
 import { configFromStringAndFormat } from './from-string-and-format';
@@ -54,6 +55,8 @@ export function prepareConfig(config) {
     } else {
         configFromInput(config);
     }
+
+    normalizeParsingFlags(config);
 
     if (!isValid(config)) {
         config._d = null;

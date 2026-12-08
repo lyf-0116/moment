@@ -944,3 +944,36 @@ test('timezone format', function (assert) {
         '+120 -> -0200'
     );
 });
+
+test('clone preserves offset for every input type', function (assert) {
+    var inputs = [
+            moment.parseZone('2010-10-31T00:00:00.000+08:00'),
+            moment.parseZone('2010-10-31T00:00:00.000-05:30'),
+            moment.utc('2010-10-31T00:00:00.000Z'),
+            moment([2010, 9, 31]).utcOffset(480),
+            moment({ year: 2010, month: 9, date: 31 }).utcOffset(-330),
+            moment('/Date(1288454400000+0800)/').utcOffset(480),
+        ],
+        i,
+        original,
+        cloned;
+
+    for (i = 0; i < inputs.length; i++) {
+        original = inputs[i];
+        cloned = original.clone();
+        assert.equal(
+            cloned.utcOffset(),
+            original.utcOffset(),
+            'clone keeps the utc offset for input #' + i
+        );
+        assert.ok(
+            cloned.isSame(original),
+            'clone refers to the same instant for input #' + i
+        );
+        assert.equal(
+            cloned.format(),
+            original.format(),
+            'clone formats identically for input #' + i
+        );
+    }
+});

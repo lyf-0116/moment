@@ -20,7 +20,10 @@ var match1 = /\d/, //       0 - 9
         /[0-9]{0,256}['a-z\u00A0-\u05FF\u0700-\uD7FF\uF900-\uFDCF\uFDF0-\uFF07\uFF10-\uFFEF]{1,256}|[\u0600-\u06FF\/]{1,256}(\s*?[\u0600-\u06FF]{1,256}){1,2}/i,
     match1to2NoLeadingZero = /^[1-9]\d?/, //         1-99
     match1to2HasZero = /^([1-9]\d|\d)/, //           0-99
-    regexes;
+    regexes,
+    literalRegexes = {},
+    literalRegexCount = 0,
+    MAX_LITERAL_REGEX_CACHE = 256;
 
 export {
     match1,
@@ -58,8 +61,19 @@ export function addRegexToken(token, regex, strictRegex) {
 }
 
 export function getParseRegexForToken(token, config) {
+    var regex;
     if (!hasOwnProp(regexes, token)) {
-        return new RegExp(unescapeFormat(token));
+        // Literal tokens recompile on every parse, so keep a bounded
+        // cache keyed by the literal itself.
+        regex = literalRegexes['$' + token];
+        if (regex === undefined) {
+            regex = new RegExp(unescapeFormat(token));
+            if (literalRegexCount < MAX_LITERAL_REGEX_CACHE) {
+                literalRegexes['$' + token] = regex;
+                literalRegexCount++;
+            }
+        }
+        return regex;
     }
 
     return regexes[token](config._strict, config._locale);

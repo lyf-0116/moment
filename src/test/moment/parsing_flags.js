@@ -481,3 +481,128 @@ test('weekday round trip through format', function (assert) {
         );
     }
 });
+
+test('parsing flags are complete for every input type', function (assert) {
+    var expectedKeys = [
+            'empty',
+            'unusedTokens',
+            'unusedInput',
+            'overflow',
+            'charsLeftOver',
+            'nullInput',
+            'invalidEra',
+            'invalidMonth',
+            'invalidOffset',
+            'invalidFormat',
+            'userInvalidated',
+            'iso',
+            'parsedDateParts',
+            'era',
+            'meridiem',
+            'rfc2822',
+            'weekdayMismatch',
+        ],
+        inputs = [
+            ['iso string with offset', '2010-10-31T00:00:00.000+08:00'],
+            ['array', [2010, 9, 31, 0, 0, 0, 0]],
+            [
+                'object',
+                {
+                    year: 2010,
+                    month: 9,
+                    date: 31,
+                    hour: 0,
+                    minute: 0,
+                    second: 0,
+                    millisecond: 0,
+                },
+            ],
+            ['asp.net string', '/Date(1288454400000+0800)/'],
+            ['date', new Date(2010, 9, 31)],
+            ['timestamp', 1288454400000],
+        ],
+        i,
+        j,
+        flags,
+        key;
+
+    for (i = 0; i < inputs.length; i++) {
+        flags = moment(inputs[i][1]).parsingFlags();
+        for (j = 0; j < expectedKeys.length; j++) {
+            key = expectedKeys[j];
+            assert.ok(
+                key in flags && flags[key] !== undefined,
+                inputs[i][0] + ': flag ' + key + ' is present'
+            );
+        }
+        assert.equal(
+            flags.meridiem,
+            null,
+            inputs[i][0] + ': meridiem is null, not undefined'
+        );
+        assert.equal(
+            flags.overflow,
+            -1,
+            inputs[i][0] + ': overflow is computed, not -2'
+        );
+    }
+});
+
+test('parsing flags agree on validity across input types', function (assert) {
+    var validInputs = [
+            moment('2010-10-31T00:00:00.000+08:00'),
+            moment([2010, 9, 31, 0, 0, 0, 0]),
+            moment({
+                year: 2010,
+                month: 9,
+                date: 31,
+                hour: 0,
+                minute: 0,
+                second: 0,
+                millisecond: 0,
+            }),
+            moment('/Date(1288454400000+0800)/'),
+        ],
+        invalidInputs = [
+            moment('2010-13-40T00:00:00.000+08:00'),
+            moment([2010, 12, 40]),
+            moment({ year: 2010, month: 12, date: 40 }),
+        ],
+        i;
+
+    for (i = 0; i < validInputs.length; i++) {
+        assert.ok(
+            validInputs[i].isValid(),
+            'valid input #' + i + ' is valid through every entry'
+        );
+        assert.equal(
+            validInputs[i].parsingFlags().overflow,
+            -1,
+            'valid input #' + i + ' reports no overflow'
+        );
+    }
+    for (i = 0; i < invalidInputs.length; i++) {
+        assert.ok(
+            !invalidInputs[i].isValid(),
+            'invalid input #' + i + ' is invalid through every entry'
+        );
+        assert.ok(
+            invalidInputs[i].parsingFlags().overflow >= 0,
+            'invalid input #' + i + ' reports the overflowing unit'
+        );
+    }
+});
+
+test('array and object inputs record parsed date parts', function (assert) {
+    assert.deepEqual(
+        moment([2010, 9, 31, 8, 15, 12, 345]).parsingFlags().parsedDateParts,
+        [2010, 9, 31, 8, 15, 12, 345],
+        'array input records all parsed date parts'
+    );
+    assert.deepEqual(
+        moment({ year: 2010, month: 9, date: 31 }).parsingFlags()
+            .parsedDateParts,
+        [2010, 9, 31, 0, 0, 0, 0],
+        'object input records parsed date parts with defaults'
+    );
+});

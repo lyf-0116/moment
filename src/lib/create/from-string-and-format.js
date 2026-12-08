@@ -18,6 +18,25 @@ hooks.ISO_8601 = function () {};
 // constant that refers to the RFC 2822 form
 hooks.RFC_2822 = function () {};
 
+var tokensCache = {},
+    tokensCacheCount = 0,
+    MAX_TOKENS_CACHE = 256;
+
+// Tokenizing an expanded format is pure, so cache the result per format
+// string. The cache is bounded to avoid unbounded growth from dynamic
+// formats.
+function getTokensForFormat(format) {
+    var tokens = tokensCache['$' + format];
+    if (tokens === undefined) {
+        tokens = format.match(formattingTokens) || [];
+        if (tokensCacheCount < MAX_TOKENS_CACHE) {
+            tokensCache['$' + format] = tokens;
+            tokensCacheCount++;
+        }
+    }
+    return tokens;
+}
+
 // date from string and format string
 export function configFromStringAndFormat(config) {
     // TODO: Move this to another part of the creation flow to prevent circular deps
@@ -30,10 +49,10 @@ export function configFromStringAndFormat(config) {
         return;
     }
     config._a = [];
-    getParsingFlags(config).empty = true;
 
     // This array is used to make a Date, either with `new Date` or `Date.UTC`
     var string = '' + config._i,
+        flags = getParsingFlags(config),
         i,
         parsedInput,
         tokens,
@@ -44,8 +63,8 @@ export function configFromStringAndFormat(config) {
         era,
         tokenLen;
 
-    tokens =
-        expandFormat(config._f, config._locale).match(formattingTokens) || [];
+    flags.empty = true;
+    tokens = getTokensForFormat(expandFormat(config._f, config._locale));
     tokenLen = tokens.length;
     for (i = 0; i < tokenLen; i++) {
         token = tokens[i];
@@ -54,7 +73,7 @@ export function configFromStringAndFormat(config) {
         if (parsedInput) {
             skipped = string.substr(0, string.indexOf(parsedInput));
             if (skipped.length > 0) {
-                getParsingFlags(config).unusedInput.push(skipped);
+                flags.unusedInput.push(skipped);
             }
             string = string.slice(
                 string.indexOf(parsedInput) + parsedInput.length
@@ -64,34 +83,35 @@ export function configFromStringAndFormat(config) {
         // don't parse if it's not a known token
         if (formatTokenFunctions[token]) {
             if (parsedInput) {
-                getParsingFlags(config).empty = false;
+                flags.empty = false;
             } else {
-                getParsingFlags(config).unusedTokens.push(token);
+                flags.unusedTokens.push(token);
             }
             addTimeToArrayFromToken(token, parsedInput, config);
         } else if (config._strict && !parsedInput) {
-            getParsingFlags(config).unusedTokens.push(token);
+            flags.unusedTokens.push(token);
         }
     }
 
     // add remaining unparsed input length to the string
-    getParsingFlags(config).charsLeftOver =
-        stringLength - totalParsedInputLength;
+    flags.charsLeftOver = stringLength - totalParsedInputLength;
     if (string.length > 0) {
-        getParsingFlags(config).unusedInput.push(string);
+        flags.unusedInput.push(string);
     }
 
     // clear _12h flag if hour is <= 12
     if (
         config._a[HOUR] <= 12 &&
-        getParsingFlags(config).bigHour === true &&
+        flags.bigHour === true &&
         config._a[HOUR] > 0
     ) {
-        getParsingFlags(config).bigHour = undefined;
+        flags.bigHour = undefined;
     }
 
-    getParsingFlags(config).parsedDateParts = config._a.slice(0);
-    getParsingFlags(config).meridiem = config._meridiem;
+    flags.parsedDateParts = config._a.slice(0);
+    // Keep the meridiem flag null (not undefined) when no meridiem token
+    // was parsed, so the exposed state has the same shape for every input.
+    flags.meridiem = config._meridiem != null ? config._meridiem : null;
     // handle meridiem
     config._a[HOUR] = meridiemFixWrap(
         config._locale,
@@ -100,7 +120,7 @@ export function configFromStringAndFormat(config) {
     );
 
     // handle era
-    era = getParsingFlags(config).era;
+    era = flags.era;
     if (era !== null) {
         config._a[YEAR] = config._locale.erasConvertYear(era, config._a[YEAR]);
     }
